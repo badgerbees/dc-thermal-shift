@@ -1,12 +1,12 @@
 # dc-thermal-shift
 
-[Submission paper (PDF)](paper/main.pdf) · [Devpost submission bundle with paper and runnable model (ZIP)](submission/dc-thermal-shift-model.zip)
+[Submission paper (PDF)](paper/main.pdf) · [Download the model source](https://github.com/badgerbees/dc-thermal-shift/archive/refs/heads/main.zip)
 
-Can a Dallas–Fort Worth data center save money by shifting batch compute and pre-cooling ahead of high ERCOT North day-ahead prices? Interactive traffic stays online around the clock. A 24-hour linear program moves only flexible batch jobs and shares the three baselines' 27°C ceiling. On the synthetic summer peak day, Optimized saves **20.15%** against FCFS and reduces peak draw by **1.54 MW**. Across 25 complete September 2026 days with actual prices and weather, median modeled savings are **13.95% vs. FCFS**, **9.47% vs. StaticCoolingLP**, and **1.77% vs. a matched fixed-thermostat LP**. A controller that replans hourly using the remaining day-ahead prices and current outdoor temperature saves a median **8.97%** versus StaticCoolingLP and finishes a median **0.79%** above the hindsight optimum.
+## Run the model
 
-## Run the study
+Extract the source download and open a terminal in the folder containing `main.py`. Use Python 3.11.
 
-The reference run used **CPython 3.11.0, NumPy 2.4.6, SciPy 1.17.1, bundled HiGHS 1.12.0, and Matplotlib 3.10.8**. The Monte Carlo seed is `20261222` and the MPC seed is `20261223`.
+**Windows PowerShell**
 
 ```powershell
 python -m venv .venv
@@ -14,7 +14,21 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-On macOS or Linux, use `.venv/bin/python` for the last two commands. After dependencies are installed, the main run needs no network connection. To check the headline result, look for **20.15% cost savings and 1.54 MW peak reduction** against FCFS in the printed table. The run also prints the validation and sensitivity checks and writes five figures as PNGs and vector PDFs. [Reference output](outputs/ercot_summary.txt)
+**macOS or Linux**
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+After dependencies are installed, the main run needs no network connection. Look for **20.15% cost savings and 1.54 MW peak reduction** against FCFS in the output. The run also prints validation and sensitivity checks and saves five figures as PNGs and PDFs. [Reference output](outputs/ercot_summary.txt)
+
+The reference run used **CPython 3.11.0, NumPy 2.4.6, SciPy 1.17.1, bundled HiGHS 1.12.0, and Matplotlib 3.10.8**. The Monte Carlo seed is `20261222` and the MPC seed is `20261223`.
+
+## Study overview
+
+Can a Dallas–Fort Worth data center save money by shifting batch compute and pre-cooling ahead of high ERCOT North day-ahead prices? Interactive traffic stays online around the clock. A 24-hour linear program moves only flexible batch jobs and shares the three baselines' 27°C ceiling. On the synthetic summer peak day, Optimized saves **20.15%** against FCFS and reduces peak draw by **1.54 MW**. Across 25 complete September 2026 days with actual prices and weather, median modeled savings are **13.95% vs. FCFS**, **9.47% vs. StaticCoolingLP**, and **1.77% vs. a matched fixed-thermostat LP**. A controller that replans hourly using the remaining day-ahead prices and current outdoor temperature saves a median **8.97%** versus StaticCoolingLP and finishes a median **0.79%** above the hindsight optimum.
 
 Run `.\.venv\Scripts\python.exe historical.py` for the historical replay. The script reads a frozen CSV, requires no network connection, and writes [`historical_summary.txt`](outputs/historical_summary.txt), [`historical_daily.csv`](outputs/historical_daily.csv), and the sixth figure as PNG and PDF. The [data notes](data/README.md) specify the archive sources, joins and missing dates.
 
