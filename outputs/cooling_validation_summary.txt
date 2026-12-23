@@ -1,0 +1,57 @@
+NLR ESIF held-out cooling-system power check | Golden, Colorado | MDT
+Fit     2,127/2,208 hours on 92 days, 2024-06-01 00:00 to 2024-08-31 23:00, outdoor 11.03 to 36.75 C, mean IT 2625.55 kW, mean cooling 234.20 kW
+Holdout 1,990/2,208 hours on 85 days, 2025-06-01 00:00 to 2025-08-28 21:00, outdoor 7.89 to 38.13 C, mean IT 2540.66 kW, mean cooling 165.88 kW
+
+Model                        Fit MAE  Test MAE  Test RMSE  Test bias
+IT-only overhead               13.43     65.21      68.14      65.21
+Steady RC, constant COP        12.37     64.68      67.57      64.68
+Steady RC, outdoor COP         12.62     65.74      68.60      65.74
+
+Fitted coefficients in design-matrix order
+IT-only overhead: 138.114428, 0.036597
+Steady RC, constant COP: 139.767243, 0.130133, 3.790612
+Steady RC, outdoor COP: 143.427743, 0.131822, 0.000000
+
+Holdout MAE by month (kW)
+June (618 h): 61.87, 58.82, 61.47
+July (702 h): 74.46, 75.69, 75.70
+August (670 h): 58.61, 58.54, 59.23
+
+Weekly offset recalibration | 2025 | same scored hours in every comparison
+The original 2024 slopes stay fixed. Each Monday adds the median measured-minus-predicted
+residual from the previous 14 calendar days to the following week's frozen predictions.
+Minimum calibration support: 168 hours; hot hours: at least 30 C.
+1,630 hours in 11 weeks; first origin 2025-06-16.
+Offsets and errors in kW; positive bias indicates overprediction.
+Week of      Fit hours Test hours IT-only offset  Constant COP  Outdoor COP
+2025-06-16        336        163         -71.10        -66.31       -68.97
+2025-06-23        331         83         -64.12        -63.38       -65.77
+2025-06-30        246        156         -54.68        -56.19       -56.95
+2025-07-07        239        126         -61.97        -63.01       -63.63
+2025-07-14        282        168         -81.64        -83.34       -81.27
+2025-07-21        294        168         -81.91        -84.93       -82.82
+2025-07-28        336        168         -76.22        -77.15       -77.33
+2025-08-04        336        168         -75.30        -75.11       -75.97
+2025-08-11        336        168         -75.14        -77.29       -79.09
+2025-08-18        336        168         -65.55        -63.61       -63.51
+2025-08-25        336         94         -50.63        -49.07       -51.77
+
+All hours (1,630 h)
+Model                      Frozen MAE Frozen bias Adjusted MAE Adjusted bias
+IT-only overhead                64.52       64.52        17.79         -5.78
+Steady RC, constant COP         64.83       64.83        17.46         -5.66
+Steady RC, outdoor COP          65.47       65.47        17.53         -5.54
+Paired adjusted MAE differences, 95% percentile intervals (10,000 week resamples, seed 20261222; 11 contributing weeks)
+  Steady RC, outdoor COP minus IT-only overhead: -0.25 kW [-1.35, +0.94]
+  Steady RC, constant COP minus IT-only overhead: -0.32 kW [-1.37, +0.76]
+  Steady RC, outdoor COP minus Steady RC, constant COP: +0.07 kW [-0.62, +0.79]
+
+Hot hours (267 h)
+Model                      Frozen MAE Frozen bias Adjusted MAE Adjusted bias
+IT-only overhead                59.23       59.23        20.17        -12.56
+Steady RC, constant COP         69.23       69.23        17.07         -2.67
+Steady RC, outdoor COP          74.99       74.99        17.80          2.64
+Paired adjusted MAE differences, 95% percentile intervals (10,000 week resamples, seed 20261222; 9 contributing weeks)
+  Steady RC, outdoor COP minus IT-only overhead: -2.37 kW [-9.26, +4.69]
+  Steady RC, constant COP minus IT-only overhead: -3.10 kW [-8.15, +2.04]
+  Steady RC, outdoor COP minus Steady RC, constant COP: +0.73 kW [-2.16, +3.25]

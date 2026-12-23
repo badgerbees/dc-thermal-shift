@@ -1,0 +1,24 @@
+September 2026 | receding-day pre-cooling vs. matched receding-day thermostat
+Both policies use all remaining day-ahead prices and the same temperature persistence forecast.
+Savings are simulated realized costs of the thermostat policy minus flexible cooling.
+All schedules passed the same deadline, feeder, and thermal checks.
+
+Case                Peak $/MW-day  Switch $/MW   Median %   Median USD              IQR USD     Mean USD    Wins
+Energy only                  0.00         0.00      1.83%        86.16      73.24 to 146.41       110.98   25/25
+No peak proxy                0.00         5.00      1.80%        90.15      73.86 to 147.15       111.93   25/25
+Half peak proxy            150.00         5.00      1.45%        89.72      70.88 to 139.42       111.73   25/25
+Nominal                    300.00         5.00      1.56%       115.23      92.12 to 144.07       124.70   25/25
+Double peak proxy          600.00         5.00      1.77%       178.22     152.32 to 188.04       175.78   25/25
+
+Nominal cost decomposition (mean USD per replayed day)
+Energy 76.97; peak proxy 48.91; switching -1.18.
+Mean break-even added cost: 124.70 USD per replayed day.
+Daily savings range: 67.73 to 239.45 USD.
+
+Added daily cost (USD)    Days with positive net savings
+                  0.00    25/25
+                 25.00    25/25
+                 50.00    25/25
+                 75.00    24/25
+                100.00    18/25
+                150.00     6/25

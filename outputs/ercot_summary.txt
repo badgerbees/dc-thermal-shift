@@ -1,0 +1,135 @@
+ERCOT North (Dallas-Fort Worth) | synthetic summer peak day (CDT)
+Day-ahead price 18-229 USD/MWh | Outdoor 24-38 deg C | Peak-price window 14:00-19:00 CDT
+Nominal mean peak/off-peak price ratio 3.923 | Peak demand proxy 300 USD/MW-day | Switching 5 USD/MW of batch change
+
+Metric                                       FCFS             Flat  StaticCoolingLP        Optimized
+----------------------------------------------------------------------------------------------------
+Day-ahead energy cost (USD)             11,301.79        10,489.40         9,262.28         8,969.19
+Peak demand proxy (USD)                  2,863.72         2,258.98         2,664.02         2,401.62
+Switching cost (USD)                       156.00            22.44           102.00            65.00
+Total cost (USD)                        14,321.51        12,770.82        12,028.30        11,435.81
+Grid energy (MWh)                          138.75           138.51           138.11           139.54
+Peak-window grid energy (MWh)               39.32            34.23            25.89            23.59
+Peak grid draw (MW)                          9.55             7.53             8.88             8.01
+Total batch ramp (MW)                       31.20             4.49            20.40            13.00
+Max indoor temperature (deg C)              27.00            27.00            27.00            27.00
+Daily PUE                                   1.419            1.417            1.412            1.427
+Optimized vs FCFS: 20.15% total cost savings, 1.54 MW peak reduction.
+All four completed 22.60 MWh of batch work by deadline.
+
+Validation and shadow prices
+Thermal-cap relaxation: lower bound 10,936.97 USD, gap 4.36% of Optimized cost, relaxed max 36.13 deg C.
+Flat tariff: unrestricted savings 8.51%. At fixed 27C with peak and switching weights zero, COP-only savings 47.28 USD (constant COP 0.00).
+Zero batch: FCFS and common-thermostat LP both 12,315.75 USD. Unrestricted cooling costs 11,863.75 USD. Equilibrium equality passed.
+27C hourly shadow prices (USD/deg C, CDT): 01:00=2.566, 02:00=1.923, 03:00=1.795, 04:00=0.668, 19:00=71.724, 20:00=6.198, 21:00=5.195, 22:00=5.165, 23:00=6.705
+Common thermal cap: 101.939 USD/deg C (finite difference 101.939).
+Nominal grid cap 10.50 MW: headroom 2.49 MW, shadow 0.000 USD/MW.
+Binding grid-cap test at 7.805 MW: 6.594 USD/MW (finite difference 6.594).
+Thermal phase: first interior 27C contact at 01:00 CDT on the nominal day.
+Extrapolated heat stress: feasible at +33.395C, infeasible at +33.398C uniform outdoor shift (outdoor maximum about 71.4C).
+Without the interior ceiling that stress case is feasible at 27.89C max indoor.
+
+Hand-checkable toy | 3 hours, 2 jobs, 1 MW batch pool, COP 3, indoor 27C
+Job A: [0,2), 1 MWh. Job B: [1,3), 1 MWh. Fixed IT: 1 MW each hour.
+Hour                             0         1         2
+Price (USD/MWh)                 30        60        30
+Job A (MW)                       1         0         0
+Job B (MW)                       0         0         1
+Cooling (MW thermal)             2         1         2
+Grid draw (MW)                 8/3       4/3       8/3
+Delivered 1 + 1 = 2 MWh batch. IT 5 + cooling 5/3 = grid 20/3 MWh. Cost 240 USD.
+
+Heatwave sweep
+Outdoor shift      Cost savings   Peak reduction
+   +0 deg C             20.15%          1.54 MW
+   +1 deg C             20.18%          1.58 MW
+   +2 deg C             20.22%          1.62 MW
+   +3 deg C             20.26%          1.67 MW
+
+Monte Carlo (500 paired trials, seed 20261222)
+Cost savings     median 20.38 %  | IQR [20.22, 20.54] %
+Peak reduction   median 1.61 MW | IQR [1.39, 1.86] MW
+
+Rubric sweeps
+Flex share 0-50%: best sampled savings 20.31% at 25% share. At 50% savings are 6.42%.
+Mean peak/off-peak price ratio 1.00-7.00: no re-optimized breakeven. Sampled savings 14.54-26.68%.
+Fixed nominal plan breakeven: mean peak/off-peak price ratio = 0.139.
+Thermal mass 0.3-4.0 MWh/deg C: stored cooling at 14:00 CDT is 0.00 to 20.00 MWh thermal at the mass endpoints.
+Switching weight 0-160 USD/MW: ramp 17.80 -> 2.22 MW, energy + peak cost 11,356.75 -> 11,787.50 USD.
+
+Rolling MPC (W=4, 16 draws/level, seed 20261223) | oracle 11,435.81 USD
+Eta (deg C/lead h)      Median cost          IQR (USD)      Gap vs oracle
+    0.00                 12,510.74         [12,510.74, 12,510.74]           9.40%
+    0.25                 12,512.57         [12,511.48, 12,514.01]           9.42%
+    0.50                 12,513.66         [12,509.75, 12,516.94]           9.43%
+    0.75                 12,514.55         [12,509.38, 12,519.94]           9.43%
+    1.00                 12,515.42         [12,502.90, 12,520.70]           9.44%
+
+Flexible share    Cost savings (%)
+          0%               3.670
+          5%              10.897
+         10%              15.427
+         15%              18.825
+         20%              19.877
+         25%              20.309
+         30%              20.142
+         35%              18.324
+         40%              15.528
+         45%              11.702
+         50%               6.425
+
+Price ratio    Re-optimized savings (%)    Fixed-plan savings (%)
+      0.100                      15.761                   -0.387
+      0.150                      15.658                    0.105
+      0.250                      15.457                    1.055
+      0.500                      15.105                    3.262
+      0.750                      14.879                    5.255
+      1.000                      14.675                    7.063
+      1.250                      14.579                    8.712
+      1.500                      14.537                   10.221
+      1.750                      14.750                   11.607
+      2.000                      15.118                   12.885
+      2.250                      15.610                   14.067
+      2.500                      16.270                   15.163
+      2.750                      16.986                   16.183
+      3.000                      17.672                   17.134
+      3.250                      18.338                   18.022
+      3.500                      19.035                   18.855
+      3.750                      19.698                   19.636
+      3.923                      20.149                   20.149
+      4.000                      20.371                   20.371
+      4.250                      21.064                   21.064
+      4.500                      21.717                   21.717
+      4.750                      22.335                   22.335
+      5.000                      22.920                   22.920
+      5.250                      23.475                   23.475
+      5.500                      24.002                   24.002
+      5.750                      24.503                   24.503
+      6.000                      24.979                   24.979
+      6.250                      25.434                   25.434
+      6.500                      25.867                   25.867
+      6.750                      26.281                   26.281
+      7.000                      26.677                   26.677
+
+C_th (MWh_th/deg C)    Cooling at 14:00 CDT (deg C below 27)    Stored cooling (MWh_th)
+               0.30                                   0.000                       0.000
+               0.60                                   0.000                       0.000
+               1.00                                   1.344                       1.344
+               1.40                                   5.000                       7.000
+               1.80                                   5.000                       9.000
+               2.40                                   5.000                      12.000
+               3.20                                   5.000                      16.000
+               4.00                                   5.000                      20.000
+
+Switch weight (USD/MW)    Batch ramp (MW)    Energy + peak cost (USD)
+                  0.00             17.799                   11,356.75
+                  1.50             16.709                   11,357.41
+                  3.00             15.076                   11,361.61
+                  5.00             13.001                   11,370.81
+                 10.00             10.911                   11,387.23
+                 20.00              5.776                   11,454.60
+                 40.00              4.423                   11,483.33
+                 80.00              4.423                   11,483.33
+                160.00              2.221                   11,787.50
+
+All scored schedules passed physical and deadline validation. Five figures saved (PNG and PDF).

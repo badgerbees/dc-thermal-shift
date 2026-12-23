@@ -1,0 +1,37 @@
+Observed ERCOT LZ_NORTH day-ahead prices and DFW Airport routine temperature | September 2026
+25/30 complete days (600 hours); prices missing September 23–27.
+2 slots use a routine airport reading 60–90 minutes old.
+All dispatched schedules passed physical and deadline checks. Site and jobs are still modeled.
+
+Policy                    Median cost (USD)   Median peak (MW)   Median grid MWh
+FCFS                               8,492.11               9.47            139.75
+Flat                               7,792.74               7.65            139.53
+StaticCoolingLP                    8,107.25               9.42            139.30
+ThermostatLP                       7,373.48               6.79            139.45
+DayAheadThermostat                 7,464.53               7.01            139.50
+MPC4Persistence                    7,915.10               7.90            139.54
+RecedingDayLP                      7,327.00               6.77            140.17
+Optimized                          7,249.96               6.55            140.19
+
+Paired results (positive savings favor the candidate over its reference)
+Comparison                             Median %              IQR %   Median USD   Wins
+Optimized vs FCFS                        13.95%        12.61–14.81     1,140.47  25/25
+Optimized vs StaticCoolingLP              9.47%         7.49–11.28       776.81  25/25
+Optimized vs ThermostatLP                 1.77%          1.65–1.87       130.46  25/25
+Energy-only: cooling flexibility          1.87%          1.56–2.38        88.08  25/25
+DayAheadThermostat vs Static              6.95%          5.28–8.65       574.93  25/25
+DayAheadThermostat vs Flat                4.75%          4.26–5.03       357.95  25/25
+Optimized vs DayAheadThermostat           2.67%          2.52–2.88       207.24  25/25
+MPC4Persistence vs Static                 1.53%         -0.28–2.84       121.73  17/25
+RecedingDayLP vs Static                   8.97%         7.05–10.17       733.67  25/25
+RecedingDayLP vs 4-hour MPC               7.99%          7.38–8.34       606.99  25/25
+RecedingDayLP vs DayAheadThermostat       1.78%          1.58–2.30       136.26  25/25
+
+Observed prices: 13.65–140.00 USD/MWh.
+Optimized vs StaticCoolingLP range: 6.85–12.60%; pooled savings 9.41%.
+Optimized vs FCFS peak reduction: median 2.93 MW (IQR 2.73–2.98 MW).
+MPC4Persistence gap to Optimized: median 9.42% (IQR 8.73–9.85%).
+RecedingDayLP gap to Optimized: median 0.79% (IQR 0.43–1.10%).
+MPC4Persistence lost to StaticCoolingLP on 8/25 days.
+MPC4Persistence lost to DayAheadThermostat on 25/25 days.
+Excluding dates with an older airport reading (23 days), median Optimized savings are 9.47% vs StaticCoolingLP and 1.77% vs ThermostatLP.

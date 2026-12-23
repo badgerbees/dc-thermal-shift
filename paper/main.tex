@@ -1,0 +1,491 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\papertitle}{Running Heavy Jobs at Night: Cutting Data Center Power Costs and Peak Grid Load in Texas}
+\newcommand{\paperauthor}{Vyrgi Rapabel Fevalend}
+\hypersetup{pdftitle={\papertitle},pdfauthor={\paperauthor},pdfsubject={GIL Math Modeling, Optimization and Decision Science},
+  pdfkeywords={ERCOT, data centers, workload scheduling, thermal modeling, linear programming}}
+\graphicspath{{../outputs/}{outputs/}}
+\newcommand{\usd}[1]{\$#1}
+\newcommand{\MWth}{\mathrm{MW}_{\rm th}}
+\newcommand{\MWhth}{\mathrm{MWh}_{\rm th}}
+\newcommand{\degC}{\ensuremath{\,^{\circ}\mathrm{C}}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\recedingdaylp}{\mbox{RecedingDayLP}}
+\newcommand{\mpcfourpersistence}{\mbox{MPC4Persistence}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.13}
+\raggedbottom
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries \papertitle\par}
+  \vspace{0.6em}
+  {\large \paperauthor\par}
+  {\normalsize Pradita University\par}
+  {\small \href{mailto:vyrgi.rapabel@student.pradita.ac.id}{\nolinkurl{vyrgi.rapabel@student.pradita.ac.id}}\par}
+  \vspace{0.45em}
+  {\normalsize Optimization \& Decision Science\par}
+\end{center}
+
+\section{Abstract}
+
+Texas data centers serve live traffic around the clock, and some heavy computing jobs can wait. When hot afternoons make power expensive, can operators save money by running those jobs at night? We recommend shifting flexible jobs to cheaper hours. Cool the facility in advance only if measured savings cover the extra cost. On a simulated summer day in ERCOT North, scheduling jobs and cooling together cut modeled daily costs by 20.15\% (\usd{2,885.70} per day) compared with running jobs on arrival. Peak draw fell by 1.54 MW, from 9.55 to 8.01 MW, and all 22.60 MWh of batch work finished on time under the 27\degC{} ceiling. Median savings were 20.38\% across 500 simulated trials. In a replay using observed Texas prices and weather, an hourly planner cost a median 0.79\% more than a planner that knew the day's weather in advance. A separate check using public meter data found that updating the cooling estimate each week reduced error, with similar accuracy from a simple IT-only model. The fixed schedule stops saving money if afternoon power gets cheap enough relative to other hours.
+
+\section{Problem Context}
+
+The operator decides when to run jobs with time between release and deadline. Each strategy serves the same live traffic, keeps the server fleet online, and completes the same batch workload. The study represents a \mbox{Dallas--Fort Worth} facility exposed to hourly wholesale prices in ERCOT's \texttt{LZ\_NORTH}, whose day-ahead settlement point price series ERCOT publishes \citep{ercotdam}.
+
+Two separate observations motivate the synthetic price curve. EIA documented a then-record ERCOT system hourly demand of about 91.1 GW on July 22, 2026, reported as 91,089 MW by IEEFA \citep{eia2026,ieefa2026}. IEEFA also reported a summer 2026 day-ahead high of \usd{229}/MWh \citep{ieefa2026}. The model uses the latter as the upper anchor of an illustrative North-zone curve. It assigns no July 22 date to that price. The modeled price is \mbox{\usd{18}--\usd{229}/MWh} with a \mbox{14:00--19:00 CDT} peak-price window, defined as $[14,\,19)$. The \mbox{24--38\textdegree{}C} outdoor profile represents a hotter-than-normal DFW afternoon relative to airport climate normals \citep{dfwnormals}. Section~\ref{sec:historical} then replays the policies using observed hourly prices and weather.
+
+Oncor's nonresidential delivery charges illustrate why the highest site draw can matter on a separate billing dimension \citep{oncorcharges}. PJM's 2026/27 capacity auction cleared at its cap of \usd{329.17} per unforced MW-day \citep[Table~1]{pjm2025}. That figure supplies U.S. peak-shaving context from a different market. The study uses an assumed \usd{300}/MW-day site-peak proxy and excludes actual delivery tariff charges and capacity settlements.
+
+\newpage
+\section{Mathematical Formulation}
+
+The scheduler moves flexible work and cooling into cheaper hours while keeping shared equipment within its limits.
+
+We model one day in Central Daylight Time (CDT, UTC$-5$) using slots $t\in\mathcal{T}=\{0,\ldots,23\}$, each of duration $\Delta t=1$ h. Indoor temperatures are defined at the 25 slot boundaries. A job $j\in\mathcal{J}$ can run in slots $a_j\le t<d_j$, where the deadline $d_j$ is exclusive. Table~\ref{tab:symbols} summarizes the main quantities.
+
+\begin{table}[H]
+  \centering\small
+  \renewcommand{\arraystretch}{1.18}
+  \caption{Model notation. Thermal power and energy carry the subscript $\mathrm{th}$.}
+  \label{tab:symbols}
+  \begin{tabularx}{\linewidth}{@{}l l Y@{}}
+    \toprule
+    Symbol & Unit & Meaning \\
+    \midrule
+    $t,a_j,d_j,\Delta t$ & h & Slot, job release, exclusive deadline and slot length \\
+    $E_j$ & MWh & Required incremental electrical energy of job $j$ \\
+    $x_{jt},X_t,X_{\max}$ & MW & Job power, aggregate batch power and batch-pool cap \\
+    $u_{f,t},u_t,c,f_{\mathrm{par}}$ & fraction & Fixed and total fleet utilization, idle fraction and parasitic fraction \\
+    $P_{\mathrm{fleet}},I_t$ & MW & Fleet nameplate at full utilization and total IT draw \\
+    $A_t,T_t,T_{\mathrm{sup}}$ & $^{\circ}\mathrm C$ & Outdoor, modeled server inlet and CRAC supply temperature \\
+    $C_{\mathrm{th}},R_{\mathrm{th}}$ & $\MWhth/{}^{\circ}\mathrm C$, $^{\circ}\mathrm C/\MWth$ & Effective thermal mass and envelope resistance \\
+    $Q_t,Q_{\max}$ & $\MWth$ & Heat removal and its equipment cap \\
+    $\mathrm{COP}_t,\delta$ & dimensionless & Cooling coefficient of performance and fractional degradation \\
+    $G_t,G_{\max},P$ & MW & Grid draw, feeder cap and modeled daily peak \\
+    $S$ & MW/h & Feeder slew limit between successive hours \\
+    $s_t$ & MW & Variable bounding the absolute change in batch power \\
+    $p_t$ & USD/MWh & Hourly day-ahead energy price \\
+    $\lambda$ & USD/MW-day & Daily site-peak proxy \\
+    $w$ & USD/MW & Switching weight \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Job delivery and IT power}
+
+Jobs may share an hour, but each must finish on time and fit within the site's available computing capacity.
+
+Let $x_{jt}$ denote a job's incremental IT draw, so the idle draw is accounted for once at fleet level. We use the affine idle-to-peak law of \citet[Eq.~3]{li2019}. The workload constraints are
+\begin{align}
+  x_{jt}&\ge 0, & x_{jt}&=0\quad\text{if }t\notin[a_j,d_j), \label{eq:windows}\\
+  \Delta t\sum_{t=a_j}^{d_j-1}x_{jt}&=E_j, & X_t&=\sum_{j\in\mathcal J}x_{jt}\le X_{\max}, \label{eq:jobs}\\
+  u_t&=u_{f,t}+\frac{X_t}{P_{\mathrm{fleet}}(1-c)}\le1,
+  & I_t&=P_{\mathrm{fleet}}\big[c+(1-c)u_t\big]. \label{eq:it}
+\end{align}
+The facility's always-on fleet draws $cP_{\mathrm{fleet}}$ at zero utilization. The prescribed fixed utilization $u_{f,t}$ supplies interactive demand throughout the day.
+
+\newpage
+\subsection{Thermal balance and cooling electricity}
+
+Earlier cooling can absorb heat later in the day, but outdoor heat and IT load gradually spend that thermal headroom.
+
+All IT electricity becomes heat in the modeled zone. For piecewise constant $A_t,I_t,Q_t$, the resistance--capacitance heat balance and its exact one-hour update are
+\begin{align}
+ C_{\mathrm{th}}\dot T &= (A_t-T)/R_{\mathrm{th}}+I_t-Q_t,\\
+ \alpha&=1-\exp[-\Delta t/(R_{\mathrm{th}}C_{\mathrm{th}})],\notag\\[-0.2em]
+ T_{t+1}&=T_t+\alpha(A_t-T_t)+\alpha R_{\mathrm{th}}(I_t-Q_t). \label{eq:rc}
+\end{align}
+Under these inputs the single temperature state evolves monotonically between adjacent boundaries. Bounding those boundaries also bounds the modeled temperature within each slot. All policies start and end at 27\degC{} so they carry the same thermal state into the next day.
+
+At a fixed CRAC supply temperature of 21\degC{}, we use the supply-temperature COP curve of \citet[Eq.~5]{li2019}. An assumed outdoor correction, clipped to the indicated interval, reduces efficiency in hotter air. With $A_t$ and $T_{\mathrm{sup}}$ measured numerically in degrees Celsius,
+\begin{align}
+ \mathrm{COP}_{\mathrm{sup}}(T_{\mathrm{sup}})
+   &=0.0068T_{\mathrm{sup}}^2+0.0008T_{\mathrm{sup}}+0.458,\\
+ g(A_t)&=\clip\!\big(1-0.025(A_t-30),0.55,1.15\big),\notag\\[-0.2em]
+ \mathrm{COP}_t&=\mathrm{COP}_{\mathrm{sup}}(T_{\mathrm{sup}})g(A_t)(1-\delta),\label{eq:cop}\\
+ G_t&=(1+f_{\mathrm{par}})I_t+\frac{Q_t}{\mathrm{COP}_t}.\label{eq:grid}
+\end{align}
+COP is an input for each hour once the outdoor profile is given. Parasitic power is drawn from the grid and assumed to dissipate outside the modeled zone.
+
+\subsection{Cost objective and operating limits}
+
+The dispatch minimizes the day's energy bill and rewards schedules that avoid large feeder peaks and abrupt changes in batch load.
+
+Following \citet{liu2012}, energy charges and peak demand are distinct objective terms. Our daily maximum of hourly draw approximates demand cost at the study's time resolution. Following \citet{rostami2023}, we penalize workload changes with an absolute-difference term applied here to aggregate batch MW. With $X_{-1}=0$, the objective and remaining constraints are
+\begin{align}
+ \min\quad & \Delta t\sum_{t\in\mathcal T}p_tG_t+\lambda P+w\sum_{t\in\mathcal T}s_t,\label{eq:cost}\\
+ &P\ge G_t,\qquad s_t\ge X_t-X_{t-1},\qquad s_t\ge X_{t-1}-X_t &&(t\in\mathcal T),\\
+ &0\le Q_t\le Q_{\max},\qquad 0\le G_t\le G_{\max} &&(t\in\mathcal T),\\
+ &-S\Delta t\le G_t-G_{t-1}\le S\Delta t &&(t=1,\ldots,23),\\
+ &22\le T_t\le 27\quad(t=0,\ldots,24),\qquad T_0=T_{24}=27.\label{eq:temperature}
+\end{align}
+All terms are linear in the decision variables, including the fixed-COP electrical balance in \eqref{eq:grid}. Switching is charged from a zero batch load entering the day, and no post-day ramp is priced. Daily PUE is $\sum_t G_t\Delta t/\sum_t I_t\Delta t$. We solve the continuous LP with HiGHS and check each scored schedule against the physical balances, caps and job deadlines.
+
+\newpage
+\section{Validation and Analytical Checks}
+
+Simple counterfactuals show whether the optimizer responds to the right incentives and obeys the constraints.
+
+\subsection{Three-hour test with a known optimum}
+
+Each job can use a different cheap hour, so a correct schedule leaves the expensive hour to fixed IT alone.
+
+Jobs A and B each require 1 MWh and have windows $[0,2)$ and $[1,3)$. The batch pool and fixed IT are both 1 MW. Indoor and outdoor temperatures are 27\degC{}, COP is 3, and parasitics and penalties are zero. Table~\ref{tab:toy} gives the unique cheapest assignment. Moving either job into the middle hour would pay \usd{60}/MWh instead of \usd{30}/MWh for its incremental grid energy. IT uses 5 MWh, cooling uses $5/3$ MWh, and grid energy is $20/3$ MWh. The electric bill is $30(8/3)+60(4/3)+30(8/3)=240$ USD.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Hand-checkable dispatch with prices in USD/MWh and powers in MW unless marked thermal.}
+  \label{tab:toy}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Hour & 0 & 1 & 2 \\
+    \midrule
+    Day-ahead price & 30 & 60 & 30 \\
+    Job A & 1 & 0 & 0 \\
+    Job B & 0 & 0 & 1 \\
+    Cooling ($\MWth$) & 2 & 1 & 2 \\
+    Grid draw & $8/3$ & $4/3$ & $8/3$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Lower bound and controlled comparisons}
+
+Removing one constraint or incentive at a time reveals what it contributes to the result.
+
+Removing only the interior 27\degC{} upper bounds lowers the optimum to \usd{10,936.97}. The difference from the constrained optimum is 4.36\% of constrained cost. The relaxed schedule reaches 36.13\degC{}, so its value is a lower bound rather than a deployable schedule.
+
+For the flat-price check, every slot receives the nominal daily mean price. At a fixed 27\degC{} thermostat and with both penalty weights zero, reassigning jobs saves \usd{47.28} with outdoor-dependent COP and \usd{0.00} with constant COP. At a fixed thermostat, the aggregate heat leaked through the envelope and the total IT energy are fixed, so a constant COP removes the remaining timing incentive. The unrestricted flat-price test still saves 8.51\% because its other incentives and cooling control are active.
+
+With zero flexible load and the common thermostat, FCFS and the LP both cost \usd{12,315.75}. When cooling timing is unrestricted, the zero-batch LP costs \usd{11,863.75}. With flat ambient, fixed utilization and price at thermal equilibrium, the unrestricted and FCFS costs agree in the additional equilibrium test.
+
+\subsection{Shadow prices}
+
+Shadow prices show how much one small relaxation of a binding limit would reduce the modeled daily cost.
+
+For a common upper bound $b$ with all other inputs held fixed, we check the summed LP sensitivity against $(J^*(b)-J^*(b+\epsilon))/\epsilon$, with $\epsilon=10^{-4}$ in the bound's units. Relaxing the interior thermal ceiling has a shadow price of \usd{101.939}/\({}^{\circ}\mathrm C\), matching the finite-difference value. The largest individual temperature shadow price is \usd{71.724}/\({}^{\circ}\mathrm C\) at 19:00 CDT. At the nominal 10.50 MW feeder cap, headroom is 2.49 MW and the shadow price is zero. At a tightened 7.805 MW cap, the shadow price and its finite-difference check both equal \usd{6.594}/MW. These are local sensitivities within the modeled day.
+
+\section{Results and Four-Strategy Ablation}
+
+Holding workloads, temperature limits and realized cost accounting fixed shows what each scheduling strategy contributes.
+
+\begin{description}
+  \item[FCFS] Runs eligible jobs in arrival order as soon as the batch pool has room and holds the thermostat at 27\degC{}.
+  \item[Flat] Distributes each job evenly across its release-to-deadline window and holds 27\degC{}.
+  \item[StaticCoolingLP] Minimizes day-ahead energy cost using a planning proxy equal to 30\% of IT draw for cooling. Evaluation replays its schedule with the physical RC model, ambient-dependent COP and a 27\degC{} thermostat.
+  \item[Optimized] Schedules jobs and thermal removal jointly using \eqref{eq:cost} and the shared physical constraints.
+\end{description}
+
+\begin{table}[H]
+  \centering\small
+  \caption{Nominal synthetic ERCOT North day. Every strategy completes 22.60 MWh of batch work by deadline. Entries are rounded independently.}
+  \label{tab:results}
+  \begin{tabularx}{\linewidth}{@{}Y r r r r@{}}
+    \toprule
+    Metric & FCFS & Flat & StaticCoolingLP & Optimized \\
+    \midrule
+    Day-ahead energy cost (USD) & 11,301.79 & 10,489.40 & 9,262.28 & 8,969.19 \\
+    Peak demand proxy (USD) & 2,863.72 & 2,258.98 & 2,664.02 & 2,401.62 \\
+    Switching cost (USD) & 156.00 & 22.44 & 102.00 & 65.00 \\
+    \textbf{Total cost (USD)} & 14,321.51 & 12,770.82 & 12,028.30 & \textbf{11,435.81} \\
+    Grid energy (MWh) & 138.75 & 138.51 & 138.11 & 139.54 \\
+    Peak-window grid energy (MWh) & 39.32 & 34.23 & 25.89 & 23.59 \\
+    Peak grid draw (MW) & 9.55 & 7.53 & 8.88 & 8.01 \\
+    Total batch ramp (MW) & 31.20 & 4.49 & 20.40 & 13.00 \\
+    Maximum inlet temperature (${}^{\circ}\mathrm C$) & 27.00 & 27.00 & 27.00 & 27.00 \\
+    Daily PUE & 1.419 & 1.417 & 1.412 & 1.427 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+StaticCoolingLP captures much of the value of moving compute to cheaper hours. Optimized saves a further \usd{592.49} by scheduling cooling explicitly and accounting for peak and switching costs in the dispatch. Its higher daily PUE is consistent with the electricity cost reduction. Cooling moves earlier, while the expensive period sees lower draw. Figures~\ref{fig:loads} and~\ref{fig:thermal} show how pre-cooling lets the site maintain the same ceiling while reducing draw during the final high-price hours.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\linewidth]{01_load_curves.pdf}
+  \caption{FCFS and Optimized grid draw by component against outdoor temperature and the synthetic day-ahead price. Shading marks 14:00--19:00 CDT.}
+  \label{fig:loads}
+  \vspace{0.55em}
+  \includegraphics[width=0.82\linewidth]{02_thermal_pue.pdf}
+  \caption{Indoor temperature and hourly PUE. Optimized pre-cools to the 22\degC{} floor and returns to the 27\degC{} ceiling as the peak-price window ends.}
+  \label{fig:thermal}
+\end{figure}
+
+\subsection{Historical replay on observed prices and weather}\label{sec:historical}
+
+Replacing the test day's synthetic inputs with observed prices and weather shows which gains persist across different operating days.
+
+\textbf{Sample.} We use September 2026, the first full calendar month after the price archive begins. We pair ERCOT \texttt{LZ\_NORTH} day-ahead settlement prices archived by Dryos \citep{dryos2026} with routine DFW Airport temperature reports from the Iowa Environmental Mesonet \citep{iem2026}. All archived prices in the sample were published before their delivery day began. For each hour we use the last airport reading at or before the hour starts. In 598 slots it is seven minutes old. In two slots it is 67 minutes old because a routine reading is missing. The archive has no prices for September 23--27, leaving 25 complete days and 600 matched hours. The observed prices range from \usd{13.65} to \usd{140.00}/MWh. All complete dates are included, and the workload and facility parameters stay fixed at their synthetic values.
+
+\textbf{Comparisons.} We replay the four original policies. \textit{ThermostatLP} uses the same objective and observed weather as Optimized and holds the inlet at 27\degC{}, isolating the gain from changing cooling timing. \textit{DayAheadThermostat} plans batch work with the known prices and forecasts a constant outdoor temperature equal to the latest reading at midnight. It executes that batch schedule with the 27\degC{} thermostat responding to observed conditions. \textit{\mpcfourpersistence} reuses the four-hour controller in Section~\ref{sec:mpc} with the latest available temperature as its forecast for all lead hours. \textit{\recedingdaylp} uses the same temperature forecast as \mpcfourpersistence{}, but prices every hour remaining in the day and returns to 27\degC{} at midnight rather than at each four-hour horizon boundary. It implements only the current hour before replanning. These three policies use no future weather observations. Full-day Optimized and ThermostatLP use the realized temperature trace as hindsight benchmarks.
+
+\textbf{Results.} Table~\ref{tab:historical} reports the median and interquartile range of within-day savings, where percentage savings divide the paired dollar difference by the reference cost for that day. Optimized beats StaticCoolingLP on all 25 dates, with 9.47\% median savings (range 6.85--12.60\%). Against the matched ThermostatLP, the median gain is 1.77\%. Removing both proxy penalties from both objectives still yields 1.87\% median savings from flexible cooling. This distinction matters because StaticCoolingLP omits peak and switching costs during planning and uses a static cooling proxy. The matched comparison identifies the additional value of allowing thermal storage in this model. Because the LP with flexible cooling includes the fixed-thermostat solution among its options, the magnitude of the gain is more informative than the number of days it wins.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Paired historical replay savings over 25 days. Positive values favor the candidate in the left column. IQR reports the 25th and 75th percentiles of daily percentage savings. The energy-only comparison re-optimizes both policies.}
+  \label{tab:historical}
+  \begin{tabularx}{\linewidth}{@{}Y l r r r r@{}}
+    \toprule
+    Candidate & Reference & Median (\%) & IQR (\%) & Median USD & Wins \\
+    \midrule
+    Optimized & FCFS & 13.95 & 12.61--14.81 & 1,140.47 & 25/25 \\
+    Optimized & StaticCoolingLP & 9.47 & 7.49--11.28 & 776.81 & 25/25 \\
+    Optimized & ThermostatLP & 1.77 & 1.65--1.87 & 130.46 & 25/25 \\
+    Optimized, energy only & ThermostatLP, energy only & 1.87 & 1.56--2.38 & 88.08 & 25/25 \\
+    DayAheadThermostat & StaticCoolingLP & 6.95 & 5.28--8.65 & 574.93 & 25/25 \\
+    DayAheadThermostat & Flat & 4.75 & 4.26--5.03 & 357.95 & 25/25 \\
+    Optimized & DayAheadThermostat & 2.67 & 2.52--2.88 & 207.24 & 25/25 \\
+    \mpcfourpersistence{} & StaticCoolingLP & 1.53 & $-0.28$--2.84 & 121.73 & 17/25 \\
+    \recedingdaylp{} & StaticCoolingLP & 8.97 & 7.05--10.17 & 733.67 & 25/25 \\
+    \recedingdaylp{} & \mpcfourpersistence{} & 7.99 & 7.38--8.34 & 606.99 & 25/25 \\
+    \recedingdaylp{} & DayAheadThermostat & 1.78 & 1.58--2.30 & 136.26 & 25/25 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+DayAheadThermostat beats StaticCoolingLP and Flat on all 25 dates. Four-hour MPC loses to StaticCoolingLP on eight days and to DayAheadThermostat on all 25. With the same persistence forecast, \recedingdaylp{} saves 7.99\% against four-hour MPC and comes within a median 0.79\% of the hindsight optimum (IQR 0.43--1.10\%). This compares two controller designs: the window length and terminal-state rule change together. \recedingdaylp{} is the lowest-cost policy using available data on every observed day. Removing the two dates with an older reading leaves the reported 9.47\% and 1.77\% medians unchanged to two decimal places. All realized schedules satisfy the operating and deadline constraints. Figure~\ref{fig:historical} shows the daily comparison and archive gap.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{06_historical_replay.pdf}
+  \caption{Historical day-by-day modeled cost savings. The upper panel uses observed temperatures over the full day. The lower panel uses only the temperatures available when decisions are made. The gray band denotes dates without archived prices.}
+  \label{fig:historical}
+\end{figure}
+
+\subsection{When does pre-cooling pay for itself?}\label{sec:deployment}
+
+Both controllers can move the same jobs, so the comparison asks what the site gains by adding flexible cooling to an otherwise identical hourly planner.
+
+On each of the 25 historical dates, both policies replan through midnight with the same known day-ahead prices, persistence temperature forecast, workload, caps and objective. One can vary indoor temperature within the permitted band. The other maintains 27\degC{} every hour. We compare realized cost under zero, half, nominal and double the assumed site-peak rate, holding the switching weight fixed. A paired energy-only check removes both monetary penalties from both policies. Physical feeder and slew limits remain in force in every check.
+
+An additional recurring cost for sensing, control or operations would use some of the modeled savings. If $D_d$ is the difference between the fixed-thermostat and flexible-cooling costs on day $d$, a constant daily overhead $k$ breaks even on the sample when $k=\frac{1}{25}\sum_d D_d$. Counting the days with $D_d>k$ distinguishes typical-day savings from the mean break-even. Neither measure estimates the site's installation cost or an annual return.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Incremental modeled savings from pre-cooling with matched hourly replanning. All five cases use the same 25 historical days. The mean daily savings are the break-even recurring cost on this sample.}
+  \label{tab:deployment}
+  \begin{tabularx}{\linewidth}{@{}Yrrrrr@{}}
+    \toprule
+    Case & Peak (USD/MW-day) & Switch (USD/MW) & Median (\%) & Median USD & Mean USD \\
+    \midrule
+    Energy only & 0 & 0 & 1.83 & 86.16 & 110.98 \\
+    No peak proxy & 0 & 5 & 1.80 & 90.15 & 111.93 \\
+    Half peak proxy & 150 & 5 & 1.45 & 89.72 & 111.73 \\
+    Nominal & 300 & 5 & 1.56 & 115.23 & 124.70 \\
+    Double peak proxy & 600 & 5 & 1.77 & 178.22 & 175.78 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Flexible cooling lowered realized cost on all 25 dates under each rate setting (Table~\ref{tab:deployment}). At nominal weights, median savings were \usd{115.23} per day (IQR \usd{92.12}--\usd{144.07}). The mean \usd{124.70} comprised \usd{76.97} in lower energy charges and \usd{48.91} in lower peak-proxy charges, with \usd{1.18} in added switching cost. With an illustrative \usd{100} daily overhead, net savings stayed positive on 18 of 25 dates. At \usd{150}, they stayed positive on 6 of 25 dates. Under energy-only scoring, the mean break-even falls to \usd{110.98} per day.
+
+\clearpage
+\subsection{Measured cooling power on a held-out summer}\label{sec:metered}
+
+Real cooling meters let us test whether a model fitted in one summer can predict draw in the next.
+
+We use the public Energy Systems Integration Facility (ESIF) HPC data in Golden, Colorado \citep{clark2025nlr}. The target sums outdoor cooling, HVAC and pump electricity in kW. We match valid power and weather readings by Mountain Daylight Time minute and keep hourly means with at least 45 paired minutes. We fit on June--August 2024 (2,127 hours) and score on June--August 2025 (1,990 hours across 85 dates). Every prediction uses recorded IT draw and outdoor temperature from its own hour.
+
+At steady state, cooling offsets the heat from IT and the net heat exchanged with outdoors. Using the equilibrium of \eqref{eq:rc}, we fit the cooling-system draw $\widehat Y_t$ as
+\[
+  \widehat Y_t=b+\frac{a I_t+h(A_t-T_*)}{K(A_t)},\qquad a,b,h\ge0,\qquad T_*=27\degC{} .
+\]
+Here $I_t$ is measured IT draw in kW, $b$ is background electrical draw, $a$ scales the IT heat term, and $h$ scales heat exchange in kW per degree Celsius. $T_*$ is a reference temperature. We compare $K(A_t)$ from \eqref{eq:cop} with COP held at its 30\degC{} outdoor value and with an IT-only baseline $b+aI_t$. All coefficients are fitted separately by nonnegative least squares using only 2024 data.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Cooling-system prediction errors in kW. Positive bias indicates overprediction.}
+  \label{tab:metered}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Model & Fit MAE & Holdout MAE & Holdout RMSE & Holdout bias \\
+    \midrule
+    IT-only overhead & 13.43 & 65.21 & 68.14 & 65.21 \\
+    Steady RC, constant COP & 12.37 & 64.68 & 67.57 & 64.68 \\
+    Steady RC, outdoor COP & 12.62 & 65.74 & 68.60 & 65.74 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Mean measured cooling draw fell 29\% between the two samples (234.20 to 165.88 kW). Mean IT draw fell 3\%. All three fits overpredicted by about 65 kW on average, and the outdoor COP correction slightly increased holdout error relative to the IT-only baseline (Table~\ref{tab:metered}). ESIF uses water loops and heat recovery. Its electrical meters cover that cooling system and its auxiliaries. The comparison quantifies a transfer error in cooling power and gives a reason to calibrate cooling locally before valuing pre-cooling in Texas.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.93\linewidth]{07_cooling_validation.pdf}
+  \caption{Held-out Colorado cooling draw by outdoor temperature. Each series averages the same hours in each bin. Bins with fewer than 24 hours appear only in the error metrics.}
+  \label{fig:metered}
+\end{figure}
+
+\clearpage
+\subsubsection{Weekly calibration using prior readings}\label{sec:recalibration}
+
+We test whether outdoor temperature improves hourly cooling estimates after every model gets the same chance to correct its recent bias.
+
+Each Monday from June 16, 2025, we keep the three 2024 fits fixed and update only their offsets. For a model $m$ and an hour $t$ in the week starting at $s$, the adjusted prediction is
+\[
+  \widetilde Y_{m,t}=\widehat Y_{m,t}+
+    \operatorname{median}_{u\,\in\,[s-14\,\mathrm{days},\,s)}(Y_u-\widehat Y_{m,u}),
+\]
+where $Y_u$ is measured cooling-system draw and the median uses available matched hours. The offset stays fixed for that week. Each origin needs at least 168 calibration hours. We evaluate frozen and adjusted predictions on identical hours, with a separate check at 30\degC{} and above, the outdoor reference for the COP correction. Paired 95\% intervals use 10,000 bootstrap draws of whole scoring weeks and weight included hours equally.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Frozen and weekly recalibrated cooling-system errors in kW on the same hours. Bias is predicted minus measured power.}
+  \label{tab:recalibration}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Model & Frozen MAE & Frozen bias & Adjusted MAE & Adjusted bias \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{All scored hours (1,630 hours across 11 weeks)}} \\
+    IT-only overhead & 64.52 & 64.52 & 17.79 & $-5.78$ \\
+    Steady RC, constant COP & 64.83 & 64.83 & 17.46 & $-5.66$ \\
+    Steady RC, outdoor COP & 65.47 & 65.47 & 17.53 & $-5.54$ \\
+    \addlinespace
+    \multicolumn{5}{@{}l}{\textit{Outdoor temperature at least 30\degC{} (267 hours across 9 weeks)}} \\
+    IT-only overhead & 59.23 & 59.23 & 20.17 & $-12.56$ \\
+    Steady RC, constant COP & 69.23 & 69.23 & 17.07 & $-2.67$ \\
+    Steady RC, outdoor COP & 74.99 & 74.99 & 17.80 & 2.64 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Weekly calibration reduced mean absolute error (MAE) by about 73\% for all three models on the matched hours. Comparing outdoor COP with IT-only after calibration gives an MAE difference of $-0.25$ kW overall (95\% interval $[-1.35,0.94]$) and $-2.37$ kW on hot hours ($[-9.26,4.69]$). Relative to constant COP, adding outdoor-dependent COP raised MAE by 0.07 kW overall ($[-0.62,0.79]$) and 0.73 kW on hot hours ($[-2.16,3.25]$). Paired differences use unrounded hourly errors. All intervals span zero, and weeks share some calibration history. This short sample supports recurring calibration. It gives limited evidence for the added accuracy of the outdoor COP correction.
+
+\section{Sensitivity, Heatwaves, and Rolling MPC}
+
+Stress tests show when the scheduler keeps its advantage and where the result depends on local conditions.
+
+\subsection{Heatwaves and paired uncertainty}
+
+Running both strategies on the same weather and workload draw tests whether savings survive plausible day-to-day variation.
+
+The heatwave sweep adds a uniform temperature shift with prices and jobs held fixed (Table~\ref{tab:heat}). In 500 paired trials, the study samples a uniform daily outdoor shift of $\pm1.5$\degC{}, a diurnal perturbation with uniformly sampled amplitude from 0 to 0.6\degC{} and random phase, COP degradation of 0--15\%, and batch share within $\pm3.5$ percentage points of nominal. Daily IT energy and the idle floor are preserved when varying the batch share. Cost savings have median 20.38\% and IQR 20.22--20.54\%. Peak reduction has median 1.61 MW and IQR 1.39--1.86 MW. Figure~\ref{fig:mc} shows the joint ambient-shift and degradation bins and the marginal result distributions.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Optimized savings versus FCFS under uniform outdoor heating.}
+  \label{tab:heat}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Outdoor shift (${}^{\circ}\mathrm C$) & Cost savings (\%) & Peak reduction (MW) \\
+    \midrule
+    +0 & 20.15 & 1.54 \\
+    +1 & 20.18 & 1.58 \\
+    +2 & 20.22 & 1.62 \\
+    +3 & 20.26 & 1.67 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\linewidth]{03_sensitivity.pdf}
+  \caption{Paired Monte Carlo results and uniform heatwave sweep. Heatmap cells show median savings and the number of trials in each bin. Distribution bands indicate the interquartile range.}
+  \label{fig:mc}
+\end{figure}
+
+\subsection{Flexibility, price spread, and thermal storage}
+
+The value of delaying work depends on how much can move, how prices vary, and how much cooling the building can store.
+
+\textbf{Flexibility.} The sweep preserves total IT energy and job windows while varying flexible share from 0\% to 50\%. Savings peak at 20.31\% at the sampled 25\% share and fall to 6.42\% at 50\%. Larger jobs make the available windows more crowded and can force more work into higher-cost hours.
+
+\textbf{Price spread.} The ratio is the mean price over $[14,\,19)$ divided by the mean over the remaining hours. The nominal ratio is 3.923. The sweep scales the peak-window prices proportionally, with off-peak prices and the shape within the window fixed. With a fixed dispatch, dollar savings are affine in this ratio. The fixed nominal schedule breaks even against FCFS at 0.139, where the former peak-window mean is well below the off-peak mean. Its positive endpoint savings certify positive re-optimized savings over 1.00--7.00, with sampled savings of 14.54--26.68\%. A ratio of 1 equalizes the window means and still allows within-window price variation.
+
+\textbf{Thermal storage.} Usable cooling stored at 14:00 CDT, relative to the ceiling, is $C_{\mathrm{th}}(27-T_{14})$. Across thermal masses of 0.30--4.00 $\MWhth/{}^{\circ}\mathrm C$, it rises from 0.00 to 20.00 $\MWhth$ at the endpoints, with 9.00 $\MWhth$ at the nominal mass. The inlet first contacts the 27\degC{} ceiling at 01:00 CDT. In an extrapolated stress test the model is feasible at a uniform shift of +33.395\degC{} and infeasible at +33.398\degC{}. Removing the interior ceiling restores feasibility at the latter point with a 27.89\degC{} maximum inlet temperature. The implied outdoor maximum of about 71.4\degC{} marks a model stress boundary, far outside the representative DFW range. Figure~\ref{fig:sweeps} summarizes these sweeps.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{04_rubric_sweeps.pdf}
+  \caption{Flexible-share sweep, fixed and re-optimized price-ratio responses, and stored cooling at 14:00 CDT. The middle panel marks the fixed nominal schedule's break-even ratio.}
+  \label{fig:sweeps}
+\end{figure}
+
+\subsection{Switching trade-off and receding horizon}\label{sec:mpc}
+
+Smoother batch schedules reduce ramping, while shorter forecasts can limit how far ahead the controller prepares.
+
+Raising $w$ from 0 to 160 USD/MW lowers total batch ramp from 17.80 to 2.22 MW and raises energy-plus-peak cost from \usd{11,356.75} to \usd{11,787.50}. The Pareto axes retain the same two quantities throughout the sweep. The changing switching penalty stays outside the plotted cost.
+
+The four-hour model predictive controller (MPC) observes the current ambient temperature and forecasts the next three hours. At lead $k$ the ambient forecast error is uniform on $[-\eta k,+\eta k]$ in degrees Celsius. Each solve implements only its first hour, carries forward the realized temperature and prior loads, and tracks the peak to date and unfinished work. The physical window ends at 27\degC{}. A batch-only capacity tail reserves feasible time before later deadlines, with no prices or weather used beyond the four-hour physical window. The controller uses known fixed IT load and job windows. Nonzero noise settings reuse 16 random draws per setting, and zero noise is solved once. Table~\ref{tab:mpc} and Figure~\ref{fig:mpc} compare realized cost with the \usd{11,435.81} oracle.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Rolling MPC with $W=4$ versus the full-day oracle. Noise scale $\eta$ is in degrees Celsius per lead hour.}
+  \label{tab:mpc}
+  \begin{tabular}{@{}rrrr@{}}
+    \toprule
+    $\eta$ & Median cost (USD) & IQR (USD) & Gap vs. oracle (\%) \\
+    \midrule
+    0.00 & 12,510.74 & 12,510.74--12,510.74 & 9.40 \\
+    0.25 & 12,512.57 & 12,511.48--12,514.01 & 9.42 \\
+    0.50 & 12,513.66 & 12,509.75--12,516.94 & 9.43 \\
+    0.75 & 12,514.55 & 12,509.38--12,519.94 & 9.43 \\
+    1.00 & 12,515.42 & 12,502.90--12,520.70 & 9.44 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Even without forecast error, the four-hour controller is 9.40\% more expensive than the oracle. Median cost rises only to a 9.44\% gap under the largest tested noise. The finite horizon and terminal-state rule account for most of the observed gap in this setup.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{05_mpc_and_pareto.pdf}
+  \caption{Realized MPC cost against the oracle, and the energy-plus-peak cost versus batch-ramp trade-off as switching weight increases. The MPC inset shows the median and interquartile band.}
+  \label{fig:mpc}
+\end{figure}
+
+\section{Limitations, Recommendations, and Reproducibility}
+
+\textbf{Limits of the evidence.} The headline case uses synthetic hourly inputs. The September replay replaces price and weather with measurements while retaining the assumed site and jobs from Table~\ref{tab:inputs}. It contains one late-summer month with five missing market dates. The Colorado check fits a steady-state approximation to metered cooling electricity at a different facility. The Texas bill savings, rack inlet trajectories and value of stored cooling remain model estimates. The thermal model represents one effective inlet temperature, omitting rack gradients, humidity, staging and dynamic supply-temperature control. Costs represent wholesale price exposure and simplified site penalties, with no retail contract, hedges, 15-minute demand ratchet, coincident peaks, or real-time settlement.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Nominal synthetic and assumed inputs used in the ERCOT run. ASHRAE provides the upper recommended inlet limit for classes A1--A4 \citep{ashrae2021}.}
+  \label{tab:inputs}
+  \begin{tabularx}{\linewidth}{@{}l Y@{}}
+    \toprule
+    Component & Nominal inputs \\
+    \midrule
+    Market and weather & \usd{18}--\usd{229}/MWh, 24--38\degC{} outdoors, reporting window 14:00--19:00 CDT. \\
+    Fleet and workload & 6.9 MW installed IT capacity, 0.28 idle fraction, 2.88--3.36 MW fixed IT, 3.0 MW batch pool, seven jobs totaling 22.60 MWh. \\
+    Envelope and cooling & $C_{\mathrm{th}}=1.8$ $\MWhth/{}^{\circ}\mathrm C$, $R_{\mathrm{th}}=9$ ${}^{\circ}\mathrm C/\MWth$, removal cap 8.5 $\MWth$, 21\degC{} supply, 22--27\degC{} inlet range, 27\degC{} initial/final inlet, zero nominal COP degradation. \\
+    Grid and cost & 10.50 MW feeder cap, 5.0 MW/h slew limit, 8\% IT parasitic draw, \usd{300}/MW-day peak proxy, \usd{5}/MW batch switching weight. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Recommendation.} Pilot the hourly batch planner with a fixed thermostat and keep the remaining day-ahead price curve in view. Benchmark the cooling model against an IT-only predictor with the same local recalibration. Add pre-cooling if measured incremental savings cover the cost of control and the site can maintain measured rack inlet limits. The matched replay gives a nominal mean break-even of \usd{124.70} per modeled day, and the energy-only case gives \usd{110.98}. Use the site's actual bill and measured thermal response to set the pilot threshold.
+
+\textbf{Reproducibility.} The reference run uses CPython 3.11.0, NumPy 2.4.6, SciPy 1.17.1, bundled HiGHS 1.12.0, and Matplotlib 3.10.8. The Monte Carlo and weekly bootstrap seed is \texttt{20261222}, and the synthetic MPC seed is \texttt{20261223}. After installing \texttt{requirements.txt}, run \texttt{python main.py} for the synthetic case, \texttt{python historical.py} for the observed-input replay and \texttt{python deployment.py} for the matched cooling-control and overhead tests. Both replay scripts read the frozen matched CSV in \texttt{data/}. Run \texttt{python cooling\_validation.py} to fetch the public meter archives and reproduce both cooling checks. Data and join rules are documented in \texttt{data/README.md}. All scored schedules passed the physical and deadline checks at a $10^{-7}$ absolute feasibility tolerance in each constraint's units.
+
+\textbf{Data credit.} The ESIF measurements were provided by the U.S. Department of Energy, the National Renewable Energy Laboratory (now the National Laboratory of the Rockies), and Alliance for Sustainable Energy, LLC.
+
+\textbf{AI-use disclosure.} The author led the manuscript. OpenAI Codex assisted with model formulation and Python implementation. Verification used a hand-calculated case, numerical feasibility checks, and finite-difference checks of shadow prices.
+
+\clearpage
+\bibliographystyle{plainnat}
+\begingroup
+\small\raggedright
+\IfFileExists{references.bib}{\bibliography{references}}{\bibliography{paper/references}}
+\endgroup
+
+\end{document}
