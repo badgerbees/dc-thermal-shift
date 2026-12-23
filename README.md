@@ -1,6 +1,6 @@
 # dc-thermal-shift
 
-[Submission paper (PDF)](paper/main.pdf) · [Runnable model (ZIP)](submission/dc-thermal-shift-model.zip)
+[Submission paper (PDF)](paper/main.pdf) · [Devpost submission bundle with paper and runnable model (ZIP)](submission/dc-thermal-shift-model.zip)
 
 Can a Dallas–Fort Worth data center save money by shifting batch compute and pre-cooling ahead of high ERCOT North day-ahead prices? Interactive traffic stays online around the clock. A 24-hour linear program moves only flexible batch jobs and shares the three baselines' 27°C ceiling. On the synthetic summer peak day, Optimized saves **20.15%** against FCFS and reduces peak draw by **1.54 MW**. Across 25 complete September 2026 days with actual prices and weather, median modeled savings are **13.95% vs. FCFS**, **9.47% vs. StaticCoolingLP**, and **1.77% vs. a matched fixed-thermostat LP**. A controller that replans hourly using the remaining day-ahead prices and current outdoor temperature saves a median **8.97%** versus StaticCoolingLP and finishes a median **0.79%** above the hindsight optimum.
 
