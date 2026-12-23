@@ -1,10 +1,10 @@
 # dc-thermal-shift
 
-[Submission paper (PDF)](paper/main.pdf) · [Download the model source](https://github.com/badgerbees/dc-thermal-shift/archive/refs/heads/main.zip)
+[Submission paper (PDF)](paper/main.pdf) · [Devpost ZIP (paper and model)](submission/dc-thermal-shift-model.zip)
 
 ## Run the model
 
-Extract the source download and open a terminal in the folder containing `main.py`. Use Python 3.11.
+Extract the ZIP and open a terminal in its `dc-thermal-shift/` folder, where `main.py` is located. Use Python 3.11.
 
 **Windows PowerShell**
 
